@@ -1,5 +1,6 @@
-name: build
+name: Build mod
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -8,14 +9,32 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v3
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.4'
-      - run: unzip -o *.zip -d mod
-      - run: gradle build --no-daemon
-        working-directory: mod
+          gradle-version: '8.8'
+      - name: Unpack
+        id: unpack
+        run: |
+          shopt -s nullglob
+          ls -l
+          found=
+          for z in *.zip; do
+            if unzip -tq "$z" > /dev/null 2>&1; then
+              unzip -oq "$z" -d mod; found=$z; break
+            fi
+            echo "::warning::$z is broken, skipped"
+          done
+          if [ -z "$found" ]; then
+            echo "::error::No valid zip in the repository. Upload the archive again."
+            exit 1
+          fi
+          echo "Using $found"
+          echo "dir=$(dirname "$(find mod -name build.gradle | head -n 1)")" >> "$GITHUB_OUTPUT"
+      - name: Build
+        working-directory: ${{ steps.unpack.outputs.dir }}
+        run: gradle build --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: SuperSyringes
-          path: mod/build/libs/*.jar
+          name: supersyringes-jar
+          path: mod/**/build/libs/*.jar
